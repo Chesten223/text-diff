@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Diff — Advanced Diff Tool</title>
+<meta name="description" content="Compare texts with character, word, and line-level diff. Export patches, copy results, and analyze changes.">
+<meta property="og:title" content="Text Diff — Advanced Diff Tool">
+<meta property="og:description" content="Compare texts with character, word, and line-level diff. Export patches, copy results, and analyze changes.">
+<meta property="og:type" content="website">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0a0a;color:#e5e7eb;font-family:'SF Mono',SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace;min-height:100vh;padding:20px}
+a{color:#22c55e}
+.container{max-width:1400px;margin:0 auto}
+header{text-align:center;margin-bottom:24px}
+header h1{font-size:1.5rem;color:#22c55e;font-weight:600;letter-spacing:-0.02em}
+header p{color:#9ca3af;font-size:0.8rem;margin-top:4px}
+.toolbar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center}
+.toolbar .spacer{flex:1}
+.btn{background:#111827;color:#e5e7eb;border:1px solid #1f2937;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:0.8rem;font-family:inherit;transition:border-color .15s,background .15s}
+.btn:hover{border-color:#22c55e;background:#1a2332}
+.btn.active{border-color:#22c55e;color:#22c55e}
+.btn-accent{background:#22c55e;color:#0a0a0a;border-color:#22c55e;font-weight:600}
+.btn-accent:hover{background:#16a34a;border-color:#16a34a}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.input-col{display:flex;flex-direction:column}
+.input-col label{font-size:0.75rem;color:#9ca3af;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em}
+textarea{background:#111827;color:#e5e7eb;border:1px solid #1f2937;border-radius:8px;padding:12px;font-family:inherit;font-size:0.82rem;resize:vertical;min-height:220px;outline:none;transition:border-color .15s}
+textarea:focus{border-color:#22c55e}
+.stats{display:flex;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+.stat{background:#111827;border:1px solid #1f2937;border-radius:8px;padding:10px 18px;display:flex;flex-direction:column;min-width:120px}
+.stat-label{font-size:0.65rem;color:#9ca3af;text-transform:uppercase;letter-spacing:0.05em}
+.stat-value{font-size:1.4rem;font-weight:700;margin-top:2px}
+.stat-value.green{color:#22c55e}
+.stat-value.red{color:#ef4444}
+.stat-value.yellow{color:#eab308}
+.stat-value.blue{color:#3b82f6}
+.result-tabs{display:flex;gap:0;margin-bottom:0;border-bottom:2px solid #1f2937}
+.result-tab{padding:8px 20px;cursor:pointer;font-size:0.8rem;color:#9ca3af;border:none;background:none;font-family:inherit;border-bottom:2px solid transparent;margin-bottom:-2px;transition:color .15s}
+.result-tab:hover{color:#e5e7eb}
+.result-tab.active{color:#22c55e;border-bottom-color:#22c55e}
+.output-container{background:#111827;border:1px solid #1f2937;border-radius:8px;overflow:hidden;min-height:200px}
+.output{padding:16px;overflow-x:auto;font-size:0.82rem;line-height:1.65;max-height:600px;overflow-y:auto;display:none}
+.output.active{display:block}
+.output pre{white-space:pre-wrap;word-break:break-all;margin:0}
+/* Unified diff */
+.diff-add{background:rgba(34,197,94,0.12);color:#4ade80}
+.diff-del{background:rgba(239,68,68,0.12);color:#f87171}
+.diff-ctx{color:#9ca3af}
+.diff-info{color:#60a5fa;background:rgba(96,165,250,0.08)}
+/* Side by side */
+.sbs{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.sbs-col{padding:12px;overflow-x:auto}
+.sbs-col:first-child{border-right:1px solid #1f2937}
+.sbs-line{display:flex;min-height:1.65em;line-height:1.65}
+.sbs-num{color:#4b5563;min-width:40px;text-align:right;margin-right:10px;user-select:none;font-size:0.75rem}
+.sbs-add{background:rgba(34,197,94,0.12);color:#4ade80}
+.sbs-del{background:rgba(239,68,68,0.12);color:#f87171}
+.sbs-blank{background:rgba(31,41,55,0.5);color:#4b5563}
+/* Inline char highlights */
+.char-add{background:rgba(34,197,94,0.3);border-radius:2px;color:#4ade80}
+.char-del{background:rgba(239,68,68,0.3);border-radius:2px;color:#f87171}
+.toast{position:fixed;bottom:24px;right:24px;background:#22c55e;color:#0a0a0a;padding:10px 20px;border-radius:8px;font-weight:600;font-size:0.85rem;opacity:0;transition:opacity .2s;pointer-events:none;z-index:999}
+.toast.show{opacity:1}
+@media(max-width:768px){
+.inputs{grid-template-columns:1fr}
+.toolbar{justify-content:center}
+}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>Text Diff</h1>
+<p>Advanced text comparison — character, word, and line-level diff</p>
+</header>
+
+<div class="toolbar">
+<button class="btn active" data-mode="char" onclick="setMode('char')">Character</button>
+<button class="btn" data-mode="word" onclick="setMode('word')">Word</button>
+<button class="btn" data-mode="line" onclick="setMode('line')">Line</button>
+<div class="spacer"></div>
+<button class="btn" onclick="swapTexts()">⇄ Swap</button>
+<button class="btn" onclick="clearAll()">✕ Clear</button>
+<button class="btn btn-accent" onclick="runDiff()">Compare</button>
+</div>
+
+<div class="inputs">
+<div class="input-col">
+<label>Original</label>
+<textarea id="textL" placeholder="Paste original text here…" spellcheck="false"></textarea>
+</div>
+<div class="input-col">
+<label>Modified</label>
+<textarea id="textR" placeholder="Paste modified text here…" spellcheck="false"></textarea>
+</div>
+</div>
+
+<div class="stats" id="stats" style="display:none">
+<div class="stat"><span class="stat-label">Additions</span><span class="stat-value green" id="statAdd">0</span></div>
+<div class="stat"><span class="stat-label">Deletions</span><span class="stat-value red" id="statDel">0</span></div>
+<div class="stat"><span class="stat-label">Changes</span><span class="stat-value yellow" id="statChg">0</span></div>
+<div class="stat"><span class="stat-label">Total lines</span><span class="stat-value blue" id="statLines">0</span></div>
+</div>
+
+<div class="result-tabs">
+<button class="result-tab active" onclick="setTab('unified')">Unified</button>
+<button class="result-tab" onclick="setTab('sidebyside')">Side by Side</button>
+<div class="spacer"></div>
+<button class="btn" onclick="copyDiff()" id="copyBtn" style="display:none;margin:4px 8px 4px 0">Copy</button>
+<button class="btn" onclick="exportPatch()" id="exportBtn" style="display:none;margin:4px 8px 4px 0">Export .patch</button>
+</div>
+
+<div class="output-container">
+<div class="output active" id="outUnified"><pre id="unifiedPre">Click <b>Compare</b> to see the diff.</pre></div>
+<div class="output" id="outSideBySide"><div id="sbsContent"><p style="color:#9ca3af;padding:12px">Click <b>Compare</b> to see side-by-side view.</p></div></div>
+</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── LCS-based diff engine ──
+const $=id=>document.getElementById(id);
+let currentMode='char', lastUnified='', lastSBS=null;
+
+function setMode(m){
+  currentMode=m;
+  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
+}
+function setTab(t){
+  document.querySelectorAll('.result-tab').forEach((b,i)=>{
+    b.classList.toggle('active',i===(t==='unified'?0:1));
+  });
+  $('outUnified').classList.toggle('active',t==='unified');
+  $('outSideBySide').classList.toggle('active',t==='sidebyside');
+}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+// Tokenize based on mode
+function tokenize(text,mode){
+  if(mode==='char') return [...text];
+  if(mode==='word') return text.match(/\S+|\s+/g)||[];
+  return text.split('\n');
+}
+
+// Build opcodes from LCS
+function diff(a,b){
+  const n=a.length,m=b.length;
+  // LCS via DP
+  const dp=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=1;i<=n;i++) for(let j=1;j<=m;j++)
+    dp[i][j]=a[i-1]===b[j-1]?dp[i-1][j-1]+1:Math.max(dp[i-1][j],dp[i][j-1]);
+
+  // Backtrack
+  const ops=[];
+  let i=n,j=m;
+  while(i>0||j>0){
+    if(i>0&&j>0&&a[i-1]===b[j-1]){ops.push({t:'eq',a:a[i-1],b:b[j-1],ai:i-1,bi:j-1});i--;j--}
+    else if(j>0&&(i===0||dp[i][j-1]>=dp[i-1][j])){ops.push({t:'add',b:b[j-1],bi:j-1});j--}
+    else{ops.push({t:'del',a:a[i-1],ai:i-1});i--}
+  }
+  ops.reverse();
+  return ops;
+}
+
+// Merge adjacent del+add into changes for stats
+function computeStats(ops){
+  let adds=0,dels=0,changes=0;
+  let i=0;
+  while(i<ops.length){
+    if(ops[i].t==='eq'){i++;continue}
+    // collect run
+    let rDel=0,rAdd=0;
+    while(i<ops.length&&ops[i].t!=='eq'){
+      if(ops[i].t==='del')rDel++;else rAdd++;
+      i++;
+    }
+    if(rDel>0&&rAdd>0)changes++;
+    else if(rDel>0)dels++;
+    else adds++;
+  }
+  return{adds,dels,changes};
+}
+
+function runDiff(){
+  const tL=$('textL').value, tR=$('textR').value;
+  const aL=tokenize(tL,currentMode), aR=tokenize(tR,currentMode);
+  const ops=diff(aL,aR);
+  const st=computeStats(ops);
+
+  $('statAdd').textContent=st.adds;
+  $('statDel').textContent=st.dels;
+  $('statChg').textContent=st.changes;
+  $('statLines').textContent=ops.length;
+  $('stats').style.display='flex';
+  $('copyBtn').style.display='';
+  $('exportBtn').style.display='';
+
+  // ── Unified view ──
+  let uni='';
+  const sep=currentMode==='line'?'\n':'';
+  for(const o of ops){
+    if(o.t==='eq') uni+=esc(o.a)+sep;
+    else if(o.t==='del') uni+='<span class="diff-del">-'+esc(o.a)+'</span>'+sep;
+    else uni+='<span class="diff-add">+'+esc(o.b)+'</span>'+sep;
+  }
+  if(currentMode!=='line') uni=uni.replace(/\n/g,'<br>');
+  $('unifiedPre').innerHTML=uni;
+  lastUnified=$('unifiedPre').textContent;
+
+  // ── Side by side ──
+  const sbsL=[],sbsR=[];
+  const linesL=tL.split('\n'), linesR=tR.split('\n');
+  const opsL=diff(linesL,linesR);
+
+  let lnL=0,lnR=0;
+  for(const o of opsL){
+    if(o.t==='eq'){
+      sbsL.push({n:++lnL,text:o.a,cls:''});
+      sbsR.push({n:++lnR,text:o.b,cls:''});
+    }else if(o.t==='del'){
+      sbsL.push({n:++lnL,text:o.a,cls:'sbs-del'});
+    }else{
+      sbsR.push({n:++lnR,text:o.b,cls:'sbs-add'});
+    }
+  }
+  // Pad to same length
+  while(sbsL.length<sbsR.length) sbsL.push({n:'',text:'',cls:'sbs-blank'});
+  while(sbsR.length<sbsL.length) sbsR.push({n:'',text:'',cls:'sbs-blank'});
+
+  let hL='<div class="sbs-col">',hR='<div class="sbs-col">';
+  for(let i=0;i<sbsL.length;i++){
+    const l=sbsL[i],r=sbsR[i];
+    hL+=`<div class="sbs-line ${l.cls}"><span class="sbs-num">${l.n}</span>${esc(l.text)}</div>`;
+    hR+=`<div class="sbs-line ${r.cls}"><span class="sbs-num">${r.n}</span>${esc(r.text)}</div>`;
+  }
+  hL+='</div>';hR+='</div>';
+  $('sbsContent').innerHTML=`<div class="sbs">${hL}${hR}</div>`;
+
+  // Switch to unified tab on compare
+  setTab('unified');
+}
+
+function swapTexts(){
+  const l=$('textL'),r=$('textR');
+  const tmp=l.value;l.value=r.value;r.value=tmp;
+  if($('stats').style.display!=='none') runDiff();
+}
+function clearAll(){
+  $('textL').value='';$('textR').value='';
+  $('stats').style.display='none';
+  $('unifiedPre').innerHTML='Click <b>Compare</b> to see the diff.';
+  $('sbsContent').innerHTML='<p style="color:#9ca3af;padding:12px">Click <b>Compare</b> to see side-by-side view.</p>';
+  $('copyBtn').style.display='none';
+  $('exportBtn').style.display='none';
+}
+function showToast(msg){
+  const t=$('toast');t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),1800);
+}
+function copyDiff(){
+  const txt=$('unifiedPre').textContent;
+  navigator.clipboard.writeText(txt).then(()=>showToast('Diff copied to clipboard'));
+}
+function exportPatch(){
+  const tL=$('textL').value, tR=$('textR').value;
+  const linesL=tL.split('\n'), linesR=tR.split('\n');
+  const ops=diff(linesL,linesR);
+  let patch='--- a/original\n+++ b/modified\n';
+  let lnL=0,lnR=0;
+  // Group into hunks
+  let hunkStart=0,hunk=[];
+  const hunks=[];
+  for(const o of ops){
+    if(o.t==='eq'){lnL++;lnR++;
+      if(hunk.length>0){hunks.push({start:hunkStart,lines:hunk});hunk=[];}
+    }else if(o.t==='del'){
+      if(hunk.length===0)hunkStart=Math.max(lnL-3,0);
+      hunk.push({t:'-',text:o.a});lnL++;
+    }else{
+      if(hunk.length===0)hunkStart=Math.max(lnL-3,0);
+      hunk.push({t:'+',text:o.b});lnR++;
+    }
+  }
+  if(hunk.length>0)hunks.push({start:hunkStart,lines:hunk});
+
+  for(const h of hunks){
+    const rem=h.lines.filter(l=>l.t==='-').length;
+    const add=h.lines.filter(l=>l.t==='+').length;
+    patch+=`@@ -${h.start+1},${rem} +${h.start+1},${add} @@\n`;
+    for(const l of h.lines) patch+=`${l.t}${l.text}\n`;
+  }
+
+  const blob=new Blob([patch],{type:'text/plain'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='diff.patch';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Patch file downloaded');
+}
+
+// Auto-compare on input (debounced)
+let debounce;
+function autoDiff(){clearTimeout(debounce);debounce=setTimeout(()=>{
+  if($('textL').value||$('textR').value) runDiff();
+},400);}
+$('textL').addEventListener('input',autoDiff);
+$('textR').addEventListener('input',autoDiff);
+</script>
+</body>
+</html>
